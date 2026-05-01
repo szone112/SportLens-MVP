@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SportLens · AI 智能剪辑系统</title>
+<!-- 完全离线，无外部依赖 -->
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --nav-bg: #0d0f14;
+    --nav-border: rgba(255,255,255,0.06);
+    --nav-width: 220px;
+    --accent: #c8f542;
+    --accent-dim: rgba(200, 245, 66, 0.12);
+    --accent-glow: rgba(200, 245, 66, 0.25);
+    --text-primary: #f0f2f5;
+    --text-muted: rgba(240,242,245,0.38);
+    --text-sub: rgba(240,242,245,0.55);
+    --main-bg: #f7f8fa;
+    --card-bg: #ffffff;
+    --border: rgba(0,0,0,0.07);
+    --shadow-soft: 0 2px 24px rgba(0,0,0,0.06);
+    --shadow-medium: 0 8px 48px rgba(0,0,0,0.10);
+    --ink: #111317;
+    --ink-muted: #6b7280;
+    --upload-border: rgba(100, 160, 0, 0.3);
+  }
+
+  html, body {
+    height: 100%;
+    font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+    background: var(--nav-bg);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .layout { display: flex; height: 100vh; overflow: hidden; }
+
+  /* ── SIDEBAR ─────────────────────────────────────────────── */
+  .sidebar {
+    width: var(--nav-width); min-width: var(--nav-width); background: var(--nav-bg);
+    border-right: 1px solid var(--nav-border); display: flex; flex-direction: column; position: relative; z-index: 10;
+  }
+  .sidebar::after {
+    content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 1px;
+    background: linear-gradient(180deg, transparent 0%, rgba(200,245,66,0.18) 40%, rgba(200,245,66,0.08) 70%, transparent 100%);
+    pointer-events: none;
+  }
+  .logo-block { padding: 28px 20px 24px; border-bottom: 1px solid var(--nav-border); }
+  .logo-mark { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .logo-icon { width: 30px; height: 30px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .logo-icon svg { width: 16px; height: 16px; color: #0d0f14; }
+  .logo-text { font-weight: 700; font-size: 15px; color: var(--text-primary); letter-spacing: 0.02em; }
+  .logo-text span { color: var(--accent); }
+  .logo-badge { font-family: 'Consolas', monospace; font-size: 9px; font-weight: 300; color: var(--text-muted); letter-spacing: 0.12em; text-transform: uppercase; margin-top: 2px; }
+  .nav-section { padding: 20px 12px; flex: 1; }
+  .nav-label { font-size: 10px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); padding: 0 8px; margin-bottom: 8px; font-family: 'Consolas', monospace; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; cursor: pointer;
+    color: var(--text-sub); font-size: 13.5px; transition: all 0.18s ease; margin-bottom: 2px; user-select: none;
+  }
+  .nav-item:hover { background: rgba(255,255,255,0.04); color: var(--text-primary); }
+  .nav-item.active { background: var(--accent-dim); color: var(--accent); }
+  .nav-item svg { width: 16px; height: 16px; opacity: 0.6; flex-shrink: 0; transition: opacity 0.18s; }
+  .nav-item.active svg, .nav-item:hover svg { opacity: 1; }
+  .nav-item .badge { margin-left: auto; font-family: 'Consolas', monospace; font-size: 9.5px; background: rgba(200,245,66,0.1); color: var(--accent); padding: 2px 6px; border-radius: 4px; }
+  .nav-divider { height: 1px; background: var(--nav-border); margin: 12px 10px; }
+  .sidebar-footer { padding: 16px 12px 20px; border-top: 1px solid var(--nav-border); }
+  .user-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; transition: background 0.18s; }
+  .user-card:hover { background: rgba(255,255,255,0.04); }
+  .user-avatar { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #3b5bdb, #7048e8); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #fff; flex-shrink: 0; }
+  .user-info { flex: 1; overflow: hidden; }
+  .user-name { font-size: 12.5px; font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .user-role { font-size: 10.5px; color: var(--text-muted); margin-top: 1px; }
+
+  /* ── MAIN AREA ────────────────────────────────────────────── */
+  .main { flex: 1; background: var(--main-bg); display: flex; flex-direction: column; overflow: hidden; }
+  .topbar { height: 60px; background: var(--card-bg); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 32px; gap: 16px; flex-shrink: 0; }
+  .page-title { font-weight: 600; font-size: 15px; color: var(--ink); }
+  .topbar-slash { color: #d1d5db; font-size: 18px; font-weight: 200; }
+  .page-sub { font-size: 13px; color: var(--ink-muted); }
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; padding: 7px 14px; border-radius: 8px; border: none; cursor: pointer; transition: all 0.18s; }
+  .btn-ghost { background: transparent; color: var(--ink-muted); border: 1px solid var(--border); }
+  .btn-primary { background: var(--ink); color: #f9fafb; }
+  .btn svg { width: 14px; height: 14px; }
+
+  /* ── PAGE ROUTING ─────────────────────────────────────────── */
+  .content-area { flex: 1; position: relative; overflow: hidden; }
+  .page-view { display: none; height: 100%; overflow-y: auto; padding: 32px; flex-direction: column; gap: 24px; animation: fadeUp 0.3s ease both; }
+  .page-view.active { display: flex; }
+  .page-view::-webkit-scrollbar { width: 4px; }
+  .page-view::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 4px; }
+
+  /* ── DASHBOARD STYLES ─────────────────────────────────────── */
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .stat-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; position: relative; overflow: hidden; }
+  .stat-label { font-size: 11.5px; color: var(--ink-muted); font-family: 'Consolas', monospace; margin-bottom: 10px; }
+  .stat-value { font-weight: 700; font-size: 26px; color: var(--ink); line-height: 1; }
+  .stat-change { margin-top: 8px; font-size: 12px; color: #10b981; font-weight: 500; display: flex; align-items: center; gap: 4px; }
+  .upload-section { flex: 1; }
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .section-title { font-weight: 600; font-size: 14px; color: var(--ink); }
+  .upload-zone { background: var(--card-bg); border: 1.5px dashed var(--upload-border); border-radius: 16px; min-height: 280px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; overflow: hidden; transition: all 0.25s ease; }
+  .upload-zone:hover { border-color: rgba(100,160,0,0.6); background: rgba(200,245,66,0.015); }
+  .upload-inner { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 20px; text-align: center; }
+  .upload-icon-ring { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, rgba(200,245,66,0.08), rgba(200,245,66,0.03)); border: 1.5px solid rgba(200,245,66,0.25); display: flex; align-items: center; justify-content: center; }
+  .upload-icon-ring svg { width: 28px; height: 28px; color: var(--accent); }
+  .upload-headline { font-weight: 700; font-size: 18px; color: var(--ink); }
+  .upload-sub { font-size: 13.5px; color: var(--ink-muted); }
+  .upload-btn { font-size: 13px; font-weight: 500; padding: 9px 20px; border-radius: 8px; border: none; cursor: pointer; background: var(--ink); color: #f9fafb; display: flex; align-items: center; gap: 6px; }
+  
+  /* ── VIDEO LIBRARY STYLES ─────────────────────────────────── */
+  .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+  .video-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; cursor: pointer; transition: all 0.2s; }
+  .video-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-medium); }
+  .video-thumb { height: 160px; background: #e5e7eb; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .video-thumb img { width: 100%; height: 100%; object-fit: cover; opacity: 0.8; }
+  .video-thumb .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.2s; }
+  .video-card:hover .overlay { opacity: 1; }
+  .video-thumb .play-btn { width: 40px; height: 40px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .video-thumb .play-btn svg { width: 18px; height: 18px; color: #000; margin-left: 3px; }
+  .video-tag { position: absolute; top: 12px; right: 12px; background: rgba(16,185,129,0.9); color: white; font-size: 11px; padding: 4px 8px; border-radius: 6px; font-weight: 500; }
+  .video-info { padding: 16px; }
+  .video-title { font-weight: 600; font-size: 14px; color: var(--ink); margin-bottom: 8px; }
+  .video-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--ink-muted); }
+  .highlight-badge { background: #f3f4f6; padding: 4px 8px; border-radius: 4px; font-family: 'Consolas', monospace; color: var(--ink); font-weight: 600; }
+
+  /* ── RULES CONFIG STYLES ──────────────────────────────────── */
+  .rules-container { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .rule-box { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+  .rule-box-header { font-weight: 600; font-size: 16px; color: var(--ink); margin-bottom: 20px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #f3f4f6; padding-bottom: 12px; }
+  .rule-list { display: flex; flex-direction: column; gap: 12px; }
+  .rule-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; background: #f9fafb; border: 1px solid var(--border); transition: all 0.18s; }
+  .rule-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--ink); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .rule-icon svg { width: 16px; height: 16px; color: #fff; }
+  .rule-name { font-size: 14px; font-weight: 600; color: var(--ink); }
+  .rule-desc { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+  .rule-toggle { margin-left: auto; width: 36px; height: 20px; border-radius: 10px; background: #10b981; position: relative; cursor: pointer; transition: background 0.18s; flex-shrink: 0; }
+  .rule-toggle::after { content: ''; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
+  .rule-toggle.off { background: #e5e7eb; }
+  .rule-toggle.off::after { transform: translateX(-16px); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- ──────────────── SIDEBAR ──────────────── -->
+  <nav class="sidebar">
+    <div class="logo-block">
+      <a class="logo-mark" href="#">
+        <div class="logo-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>
+        <div>
+          <div class="logo-text">Sport<span>Lens</span></div>
+          <div class="logo-badge">AI Clip Engine</div>
+        </div>
+      </a>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">主菜单</div>
+
+      <div class="nav-item active" onclick="switchPage(this, 'dashboard', '工作台', '比赛视频 AI 剪辑')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        工作台<span class="badge">NEW</span>
+      </div>
+
+      <div class="nav-item" onclick="switchPage(this, 'library', '视频库', '全部处理成果')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 2H8L6 6h12l-2-4z"/><path d="M10 12l4 2-4 2v-4z"/></svg>
+        视频库
+      </div>
+
+      <div class="nav-item" onclick="switchPage(this, 'rules', '高光生成规则', 'AI 动作与情绪识别配置')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        高光生成规则
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-avatar">创</div>
+        <div class="user-info">
+          <div class="user-name">Founder CEO</div>
+          <div class="user-role">OPC Team · Pro</div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ──────────────── MAIN ──────────────── -->
+  <main class="main">
+    <div class="topbar">
+      <span class="page-title" id="topbarTitle">工作台</span>
+      <span class="topbar-slash">/</span>
+      <span class="page-sub" id="topbarSub">比赛视频 AI 剪辑</span>
+    </div>
+
+    <div class="content-area">
+
+      <!-- ================= 1. 工作台页面 ================= -->
+      <div id="page-dashboard" class="page-view active">
+        <div class="stats-row">
+          <div class="stat-card"><div class="stat-label">已处理视频</div><div class="stat-value">1,284</div><div class="stat-change">本月 +127</div></div>
+          <div class="stat-card"><div class="stat-label">高光片段</div><div class="stat-value">8,930</div><div class="stat-change">本月 +843</div></div>
+          <div class="stat-card"><div class="stat-label">AI 识别准确率</div><div class="stat-value">97.3%</div><div class="stat-change">较上月 +0.8%</div></div>
+          <div class="stat-card"><div class="stat-label">节省剪辑时长</div><div class="stat-value">326h</div><div class="stat-change">累计节省</div></div>
+        </div>
+
+        <div class="upload-section">
+          <div class="section-header">
+            <div class="section-title">上传比赛视频</div>
+            <div style="font-size:12px; color:#6b7280;">支持羽毛球 · 乒乓球</div>
+          </div>
+          <div class="upload-zone" onclick="alert('演示模式：在正式版中将调出文件选择窗口。')">
+            <div class="upload-inner">
+              <div class="upload-icon-ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg></div>
+              <div class="upload-headline">拖拽上传比赛视频</div>
+              <div class="upload-sub">将视频拖入此区域，AI 将按规则自动提取高光时刻。</div>
+              <button class="upload-btn">选择文件</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 2. 视频库页面 ================= -->
+      <div id="page-library" class="page-view">
+        <div class="section-header">
+          <div class="section-title">最近处理完成</div>
+          <button class="btn btn-primary">导出全部高光</button>
+        </div>
+        <div class="video-grid">
+          <!-- 羽毛球视频卡片 -->
+          <div class="video-card">
+            <div class="video-thumb">
+              <div style="background:#1f2937; width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#4b5563;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" style="width:64px;height:64px;"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              </div>
+              <div class="video-tag">AI 分析已完成</div>
+              <div class="overlay"><div class="play-btn"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg></div></div>
+            </div>
+            <div class="video-info">
+              <div class="video-title">省高校杯羽毛球男单决赛.mp4</div>
+              <div class="video-meta">
+                <span>04-28 · 1080P</span>
+                <span class="highlight-badge">生成 15 段高光</span>
+              </div>
+            </div>
+          </div>
+          <!-- 乒乓球视频卡片 -->
+          <div class="video-card">
+            <div class="video-thumb">
+              <div style="background:#1f2937; width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#4b5563;">
+                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" style="width:64px;height:64px;"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              </div>
+              <div class="video-tag">AI 分析已完成</div>
+              <div class="overlay"><div class="play-btn"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg></div></div>
+            </div>
+            <div class="video-info">
+              <div class="video-title">队内对抗赛-乒乓球混双.mov</div>
+              <div class="video-meta">
+                <span>04-25 · 4K</span>
+                <span class="highlight-badge">生成 22 段高光</span>
+              </div>
+            </div>
+          </div>
+           <!-- 训练视频卡片 -->
+          <div class="video-card">
+            <div class="video-thumb">
+               <div style="background:#1f2937; width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#4b5563;">
+                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" style="width:64px;height:64px;"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              </div>
+              <div class="video-tag" style="background:#f59e0b;">分析中 85%</div>
+            </div>
+            <div class="video-info">
+              <div class="video-title">日常步伐与杀球训练.mp4</div>
+              <div class="video-meta">
+                <span>刚刚上传</span>
+                <span>正在提取坐标...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 3. 高光生成规则页面 ================= -->
+      <div id="page-rules" class="page-view">
+        <div class="rules-container">
+          <!-- 羽毛球规则区 -->
+          <div class="rule-box">
+            <div class="rule-box-header">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;color:#10b981;"><circle cx="12" cy="12" r="10"/></svg>
+               羽毛球动作识别库
+            </div>
+            <div class="rule-list">
+              <div class="rule-item">
+                <div class="rule-icon" style="background: linear-gradient(135deg, #059669, #10b981);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+                <div>
+                  <div class="rule-name">强力扣杀检测 (Smash)</div>
+                  <div class="rule-desc">骨骼姿态结合球速估算，自动保存扣杀前后4秒。</div>
+                </div>
+                <div class="rule-toggle" onclick="toggleSwitch(this)"></div>
+              </div>
+              <div class="rule-item">
+                <div class="rule-icon" style="background: linear-gradient(135deg, #2563eb, #3b82f6);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+                <div>
+                  <div class="rule-name">多回合拉力检测 (Long Rally)</div>
+                  <div class="rule-desc">自动提取击球回合数大于 15 次的精彩拉锯战。</div>
+                </div>
+                <div class="rule-toggle" onclick="toggleSwitch(this)"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 乒乓球规则区 -->
+          <div class="rule-box">
+            <div class="rule-box-header">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;color:#f59e0b;"><circle cx="12" cy="12" r="10"/></svg>
+               乒乓球动作识别库
+            </div>
+            <div class="rule-list">
+              <div class="rule-item">
+                <div class="rule-icon" style="background: linear-gradient(135deg, #d97706, #f59e0b);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></div>
+                <div>
+                  <div class="rule-name">远台拉球 (Far Table Loop)</div>
+                  <div class="rule-desc">识别运动员退台距离，抓取远台对拉防守反击镜头。</div>
+                </div>
+                <div class="rule-toggle" onclick="toggleSwitch(this)"></div>
+              </div>
+              <div class="rule-item">
+                <div class="rule-icon" style="background: linear-gradient(135deg, #7c3aed, #8b5cf6);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+                <div>
+                  <div class="rule-name">发球失误检测</div>
+                  <div class="rule-desc">用于教练复盘，记录抛球违规或下网瞬间。</div>
+                </div>
+                <div class="rule-toggle off" onclick="toggleSwitch(this)"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+  // 1. 路由切换逻辑：处理左侧导航点击，切换右侧显示面板
+  function switchPage(menuItem, pageId, title, subTitle) {
+    // 移除所有菜单的高亮状态
+    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+    // 给当前点击的菜单加高亮
+    menuItem.classList.add('active');
+
+    // 隐藏所有内容区域
+    document.querySelectorAll('.page-view').forEach(p => p.classList.remove('active'));
+    // 显示目标区域
+    document.getElementById('page-' + pageId).classList.add('active');
+
+    // 动态更新顶部导航栏的标题
+    document.getElementById('topbarTitle').innerText = title;
+    document.getElementById('topbarSub').innerText = subTitle;
+  }
+
+  // 2. 开关切换逻辑：控制规则页面里的 Toggle 按钮
+  function toggleSwitch(el) {
+    el.classList.toggle('off');
+  }
+</script>
+</body>
+</html>
